@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MaahirAI — Intelligent Assistant</title>
+  
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  
+  <!-- CSS Stylesheets -->
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">✦</div>
+      Maahir<span>AI</span>
+    </div>
+    
+    <div class="header-badges">
+      <div class="badge badge-live">● LIVE</div>
+      <div id="api-key-warning" class="badge badge-warning" title="Click to set API Key">⚠ SET API KEY</div>
+      <div class="badge badge-ai">Claude API</div>
+    </div>
+    
+    <div class="header-actions">
+      <button class="mode-btn active">Standard</button>
+      <button class="mode-btn">Concise</button>
+      <button class="mode-btn">Expert</button>
+      
+      <!-- Settings Button -->
+      <button id="open-settings-btn" class="icon-btn" title="Settings" style="margin-left: 6px;">⚙</button>
+      
+      <button class="mode-btn" onclick="clearChat()" style="margin-left: 6px;">⟳ Clear</button>
+    </div>
+  </header>
+
+  <!-- MAIN APP CONTAINER -->
+  <div class="app">
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="sidebar-section-title">AI Personas</div>
+      <div class="persona-cards" id="persona-list"></div>
+
+      <div class="sidebar-section-title" style="margin-top: 12px;">Session Stats</div>
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="stat-val" id="stat-msgs">0</div>
+          <div class="stat-label">Messages</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="stat-tokens">0</div>
+          <div class="stat-label">Tokens used</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="stat-time">0s</div>
+          <div class="stat-label">Avg latency</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="stat-mode">STD</div>
+          <div class="stat-label">Mode</div>
+        </div>
+      </div>
+
+      <div class="sidebar-section-title" style="margin-top: 12px;">Features</div>
+      <div class="feature-list">
+        <div class="feature-item"><div class="feature-dot"></div>Real-time streaming</div>
+        <div class="feature-item"><div class="feature-dot"></div>Multi-persona support</div>
+        <div class="feature-item"><div class="feature-dot"></div>Conversation memory</div>
+        <div class="feature-item"><div class="feature-dot"></div>Response modes</div>
+        <div class="feature-item"><div class="feature-dot"></div>Copy & export</div>
+        <div class="feature-item"><div class="feature-dot"></div>Token tracking</div>
+      </div>
+    </aside>
+
+    <!-- CHAT MAIN -->
+    <main class="chat-main">
+      <div class="persona-bar">
+        <div class="persona-avatar" id="persona-bar-avatar">🤖</div>
+        <div>
+          <div id="persona-bar-name">General Assistant</div>
+          <div id="persona-bar-status">Powered by Claude · Ready</div>
+        </div>
+      </div>
+
+      <!-- Messages Viewport -->
+      <div class="messages" id="messages">
+        <!-- Welcome Screen (rendered by default) -->
+        <div class="welcome" id="welcome-screen">
+          <div class="welcome-icon">✦</div>
+          <h2>What can I help you with?</h2>
+          <p>Choose a persona from the sidebar or start chatting. I'm powered by Claude and ready to assist.</p>
+          <div class="quick-prompts" id="quick-prompts"></div>
+        </div>
+      </div>
+
+      <!-- Input Section -->
+      <div class="input-area">
+        <div class="input-wrapper">
+          <textarea id="chat-input" placeholder="Message MaahirAI…" rows="1"></textarea>
+          <div class="input-controls">
+            <button class="tool-btn" title="Copy last response" onclick="copyLast()">⎘</button>
+            <button id="send-btn" onclick="sendMessage()" disabled>➤</button>
+          </div>
+        </div>
+        
+        <div class="input-footer">
+          <div class="context-bar">
+            Context window
+            <div class="context-fill">
+              <div class="context-fill-inner" id="ctx-bar" style="width: 0%;"></div>
+            </div>
+            <span id="ctx-pct">0%</span>
+          </div>
+          <span id="char-count">0 chars</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- SETTINGS / API KEY CONFIGURATION MODAL -->
+  <div id="settings-modal" class="modal-backdrop">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Application Settings</h3>
+        <button class="modal-close-btn" id="close-settings-btn">&times;</button>
+      </div>
+      
+      <div class="modal-body">
+        <!-- Anthropic API Key -->
+        <div class="form-group">
+          <label for="api-key-input">Anthropic API Key</label>
+          <div class="input-password-wrapper">
+            <input type="password" id="api-key-input" class="form-input password-input" placeholder="sk-ant-...">
+            <button type="button" id="toggle-password-btn" class="toggle-password-btn">Show</button>
+          </div>
+          <p class="form-note">Your API key is saved locally in your browser's <code>localStorage</code> and never sent to any third-party server besides Anthropic.</p>
+        </div>
+        
+        <!-- Anthropic Model Selection -->
+        <div class="form-group">
+          <label for="model-select">Claude Model</label>
+          <select id="model-select" class="form-input">
+            <option value="claude-3-5-sonnet-latest">Claude 3.5 Sonnet (Recommended)</option>
+            <option value="claude-3-5-haiku-latest">Claude 3.5 Haiku</option>
+            <option value="claude-3-opus-latest">Claude 3 Opus</option>
+          </select>
+        </div>
+      </div>
+      
+      <div class="modal-footer">
+        <button id="cancel-settings-btn" class="btn btn-secondary">Cancel</button>
+        <button id="save-settings-btn" class="btn btn-primary">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bootstrapping JS -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
