@@ -36,7 +36,7 @@ let lastAiMsgId = null;
 
 export function initUI() {
   renderPersonas();
-  renderQuickPrompts();
+  renderWelcomeScreen();
   setupInput();
   setupEventListeners();
   updateSendBtn();
@@ -156,17 +156,61 @@ export function clearChat() {
   updateCtxBar();
 }
 
-function clearMessages() {
+export function renderWelcomeScreen() {
+  const isKeyMissing = !state.apiKey;
   elements.messages.innerHTML = `
     <div class="welcome" id="welcome-screen">
       <div class="welcome-icon">✦</div>
       <h2>What can I help you with?</h2>
       <p>Choose a persona from the sidebar or start chatting. I'm powered by Claude and ready to assist.</p>
+      
+      ${isKeyMissing ? `
+        <div class="setup-card" id="welcome-setup-card">
+          <h4>🔑 Get Started with MaahirAI</h4>
+          <p>To begin, please enter your Anthropic API key below. It is stored securely in your browser's local storage.</p>
+          <div class="setup-input-group">
+            <input type="password" id="welcome-key-input" class="setup-input" placeholder="sk-ant-...">
+            <button id="welcome-save-btn" class="setup-btn">Save Key</button>
+          </div>
+          <p style="font-size: 11px !important; color: var(--text3) !important;">Don't have a key? Get one from the <a href="https://console.anthropic.com/" target="_blank" class="setup-link">Anthropic Console</a>.</p>
+        </div>
+      ` : ''}
+      
       <div class="quick-prompts" id="quick-prompts"></div>
     </div>`;
-  // Re-render quick prompts inside the welcome screen
+    
+  // Re-bind quick prompts container reference
   elements.quickPrompts = document.getElementById('quick-prompts');
   renderQuickPrompts();
+  
+  if (isKeyMissing) {
+    const welcomeKeyInput = document.getElementById('welcome-key-input');
+    const welcomeSaveBtn = document.getElementById('welcome-save-btn');
+    
+    if (welcomeSaveBtn && welcomeKeyInput) {
+      welcomeSaveBtn.addEventListener('click', () => {
+        const key = welcomeKeyInput.value.trim();
+        if (!key) return;
+        state.setApiKey(key);
+        elements.apiKeyInput.value = state.apiKey; // sync settings modal
+        updateApiKeyBadge();
+        showToast('API key configured successfully!');
+        
+        // Re-render the welcome screen now that key is set
+        renderWelcomeScreen();
+      });
+      
+      welcomeKeyInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          welcomeSaveBtn.click();
+        }
+      });
+    }
+  }
+}
+
+function clearMessages() {
+  renderWelcomeScreen();
 }
 
 function hideWelcome() {
@@ -254,6 +298,88 @@ function updateStats() {
 }
 
 // Sending Logic
+function addApiKeySetupMessage() {
+  hideWelcome();
+  const id = 'msg-setup-' + Date.now();
+  const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  const div = document.createElement('div');
+  div.className = 'message ai';
+  div.id = id;
+
+  div.innerHTML = `
+    <div class="msg-avatar ai">${state.activePersona.icon}</div>
+    <div class="msg-body">
+      <div class="msg-meta">
+        <span class="msg-name">${state.activePersona.name}</span>
+        <span>${time}</span>
+      </div>
+      <div class="msg-bubble ai" id="${id}-bubble">
+        <div class="setup-card inline">
+          <h4>🔑 Anthropic API Key Required</h4>
+          <p>To chat with MaahirAI, you need to configure your API key. It will be stored securely in your local browser storage.</p>
+          <div class="setup-input-group">
+            <input type="password" id="${id}-key-input" class="setup-input" placeholder="sk-ant-...">
+            <button id="${id}-save-btn" class="setup-btn">Save Key</button>
+          </div>
+          <p style="font-size: 11px !important; color: var(--text3) !important;">Don't have a key? Get one from the <a href="https://console.anthropic.com/" target="_blank" class="setup-link">Anthropic Console</a>.</p>
+        </div>
+      </div>
+    </div>`;
+
+  elements.messages.appendChild(div);
+  elements.messages.scrollTop = elements.messages.scrollHeight;
+
+  const keyInput = div.querySelector(`#${id}-key-input`);
+  const saveBtn = div.querySelector(`#${id}-save-btn`);
+
+  const handleSave = () => {
+    const key = keyInput.value.trim();
+    if (!key) return;
+    state.setApiKey(key);
+    elements.apiKeyInput.value = state.apiKey; // sync settings modal
+    updateApiKeyBadge();
+    showToast('API key configured successfully!');
+    
+    // Update the bubble to show success and a retry button
+    const bubble = document.getElementById(`${id}-bubble`);
+    if (bubble) {
+      bubble.innerHTML = `
+        <div style="color: var(--teal); font-weight: 500; display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+          <span>✓ API Key saved successfully!</span>
+        </div>
+        <p>Your API key has been saved. Click the button below to retry your message.</p>
+        <button class="btn btn-primary" id="${id}-retry-btn" style="margin-top: 10px; padding: 6px 12px; font-size: 12px;">Retry Message</button>
+      `;
+      
+      const retryBtn = bubble.querySelector(`#${id}-retry-btn`);
+      if (retryBtn) {
+        retryBtn.addEventListener('click', () => {
+          // Remove this message block from the UI
+          div.remove();
+          
+          // Pull the last user message from history to retry
+          const lastUserMsg = state.conversationHistory[state.conversationHistory.length - 1];
+          if (lastUserMsg && lastUserMsg.role === 'user') {
+            elements.chatInput.value = lastUserMsg.content;
+            // Pop it so sendMessage can push it again
+            state.conversationHistory.pop();
+            state.messageCount--;
+            sendMessage();
+          }
+        });
+      }
+    }
+  };
+
+  saveBtn.addEventListener('click', handleSave);
+  keyInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      handleSave();
+    }
+  });
+}
+
 async function sendMessage() {
   const input = elements.chatInput;
   const text = input.value.trim();
@@ -315,7 +441,11 @@ async function sendMessage() {
 
   } catch (err) {
     hideTyping();
-    addMessage('ai', `**Connection error.** ${err.message}\n\nPlease click on the **API Key** badge in the header to configure your credentials properly.`, false);
+    if (err.message.includes('API key is missing')) {
+      addApiKeySetupMessage();
+    } else {
+      addMessage('ai', `**Connection error.** ${err.message}\n\nPlease click on the **API Key** badge in the header to configure your credentials properly.`, false);
+    }
     console.error(err);
   }
 
@@ -326,8 +456,27 @@ async function sendMessage() {
 }
 
 function regenMsg() {
-  if (state.conversationHistory.length >= 2) {
-    state.conversationHistory.pop(); // remove AI response
+  const historyLen = state.conversationHistory.length;
+  if (historyLen === 0) return;
+
+  const lastMsg = state.conversationHistory[historyLen - 1];
+  const lastFailed = lastMsg.role === 'user';
+
+  if (lastFailed) {
+    // Retrying a failed attempt where there is no AI message in history
+    const allAiMsgs = elements.messages.querySelectorAll('.message.ai');
+    if (allAiMsgs.length) {
+      allAiMsgs[allAiMsgs.length - 1].remove();
+    }
+    
+    elements.chatInput.value = lastMsg.content;
+    state.conversationHistory.pop();
+    state.messageCount--;
+    
+    sendMessage();
+  } else if (historyLen >= 2) {
+    // Regenerating a successful turn
+    state.conversationHistory.pop(); // Remove assistant reply
     const lastUserMessage = state.conversationHistory[state.conversationHistory.length - 1];
     
     const allAiMsgs = elements.messages.querySelectorAll('.message.ai');
@@ -335,9 +484,11 @@ function regenMsg() {
       allAiMsgs[allAiMsgs.length - 1].remove();
     }
     
-    state.messageCount--; // decrement since sendMessage will increment
+    // Decrement by 2 (for both the popped AI message and User message)
+    // because sendMessage will re-add and increment them
+    state.messageCount -= 2;
     elements.chatInput.value = lastUserMessage.content;
-    state.conversationHistory.pop(); // remove User message so it's not duplicated
+    state.conversationHistory.pop(); // Remove user message from history
     
     sendMessage();
   }
@@ -471,6 +622,11 @@ function setupEventListeners() {
       updateApiKeyBadge();
       closeModal();
       showToast('Settings saved successfully');
+      
+      // Refresh welcome screen if visible
+      if (document.getElementById('welcome-screen')) {
+        renderWelcomeScreen();
+      }
     });
   }
 
