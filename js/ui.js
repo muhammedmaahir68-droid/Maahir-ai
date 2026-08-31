@@ -1,8 +1,6 @@
 import { PERSONAS } from './personas.js';
 import { state, MODES } from './state.js';
 import { executeAgentChat } from './api.js';
-import { executeAutonomousMission } from './mission.js';
-import { runDeepResearch } from './deep_research.js';
 import { config } from './config.js';
 
 // DOM Elements
@@ -23,7 +21,6 @@ const elements = {
   personaBarName: document.getElementById('persona-bar-name'),
   personaBarStatus: document.getElementById('persona-bar-status'),
   providerBadge: document.getElementById('provider-badge'),
-  memoryGraphList: document.getElementById('memory-graph-list'),
   
   // Settings Modal
   settingsModal: document.getElementById('settings-modal'),
@@ -51,7 +48,6 @@ export function initUI() {
   updateStats();
   updateCtxBar();
   updateProviderBadge();
-  loadMemoryGraph();
   
   // Load saved configurations into forms
   if (elements.providerSelect) elements.providerSelect.value = state.provider;
@@ -60,54 +56,21 @@ export function initUI() {
   if (elements.apiKeyInput) elements.apiKeyInput.value = state.apiKey;
 }
 
-async function loadMemoryGraph() {
-  if (!elements.memoryGraphList) return;
-  const backendUrl = config.getBackendUrl();
-  try {
-    const resp = await fetch(`${backendUrl}/api/memory/graph`);
-    if (resp.ok) {
-      const items = await resp.json();
-      if (items && items.length > 0) {
-        elements.memoryGraphList.innerHTML = items.slice(0, 10).map(i => `
-          <div style="margin-bottom: 4px; padding: 4px; background: rgba(0,0,0,0.2); border-radius: 4px;">
-            <strong style="color: var(--teal);">${escapeHtml(i.subject)}</strong>
-            <span style="color: var(--text3); font-size: 10px;">${escapeHtml(i.predicate)}</span>
-            <span style="color: var(--accent2);">${escapeHtml(i.object)}</span>
-          </div>
-        `).join('');
-        return;
-      }
-    }
-  } catch (e) {}
-
-  elements.memoryGraphList.innerHTML = `
-    <div style="margin-bottom: 4px; padding: 4px; background: rgba(0,0,0,0.2); border-radius: 4px;">
-      <strong style="color: var(--teal);">MaahirAI</strong>
-      <span style="color: var(--text3); font-size: 10px;">uses</span>
-      <span style="color: var(--accent2);">PostgreSQL</span>
-    </div>
-    <div style="margin-bottom: 4px; padding: 4px; background: rgba(0,0,0,0.2); border-radius: 4px;">
-      <strong style="color: var(--teal);">MaahirAI 4.0</strong>
-      <span style="color: var(--text3); font-size: 10px;">runs</span>
-      <span style="color: var(--accent2);">Swarm Agents</span>
-    </div>
-  `;
-}
-
 function updateProviderBadge() {
-  if (!elements.providerBadge) return;
+  const badge = document.getElementById('provider-badge');
+  if (!badge) return;
   if (state.provider === 'ollama') {
-    elements.providerBadge.textContent = `Ollama (${state.ollamaModel})`;
-    elements.providerBadge.style.background = 'rgba(59, 130, 246, 0.2)';
-    elements.providerBadge.style.color = '#60a5fa';
+    badge.textContent = `Ollama (${state.ollamaModel})`;
+    badge.style.background = 'rgba(59, 130, 246, 0.2)';
+    badge.style.color = '#60a5fa';
   } else if (state.provider === 'local_server') {
-    elements.providerBadge.textContent = `Local Engine (Zero API Key)`;
-    elements.providerBadge.style.background = 'rgba(16, 185, 129, 0.2)';
-    elements.providerBadge.style.color = '#34d399';
+    badge.textContent = `Local Engine (Zero API Key)`;
+    badge.style.background = 'rgba(16, 185, 129, 0.2)';
+    badge.style.color = '#34d399';
   } else {
-    elements.providerBadge.textContent = `Claude API`;
-    elements.providerBadge.style.background = 'rgba(168, 85, 247, 0.2)';
-    elements.providerBadge.style.color = '#c084fc';
+    badge.textContent = `Claude API`;
+    badge.style.background = 'rgba(168, 85, 247, 0.2)';
+    badge.style.color = '#c084fc';
   }
 }
 
@@ -127,8 +90,9 @@ function setupToolToggles() {
 
 // Rendering Functions
 export function renderPersonas() {
-  if (!elements.personaList) return;
-  elements.personaList.innerHTML = PERSONAS.map(p => `
+  const personaListEl = document.getElementById('persona-list');
+  if (!personaListEl) return;
+  personaListEl.innerHTML = PERSONAS.map(p => `
     <div class="persona-card ${p.id === state.activePersona.id ? 'active' : ''}" data-id="${p.id}">
       <div class="persona-icon" style="background:${p.bg}">${p.icon}</div>
       <div class="persona-info">
@@ -141,8 +105,9 @@ export function renderPersonas() {
 }
 
 export function renderQuickPrompts() {
-  if (!elements.quickPrompts) return;
-  elements.quickPrompts.innerHTML = state.activePersona.prompts.map(p => `
+  const quickPromptsEl = document.getElementById('quick-prompts');
+  if (!quickPromptsEl) return;
+  quickPromptsEl.innerHTML = state.activePersona.prompts.map(p => `
     <button class="quick-prompt" data-prompt="${p}">
       <strong>${p.split(' ').slice(0, 3).join(' ')}…</strong>${p}
     </button>
@@ -152,10 +117,16 @@ export function renderQuickPrompts() {
 function setPersona(id) {
   const selected = state.setPersona(id);
   if (selected) {
-    elements.personaBarAvatar.textContent = selected.icon;
-    elements.personaBarAvatar.style.background = selected.bg;
-    elements.personaBarName.textContent = selected.name;
-    elements.personaBarStatus.textContent = 'Network Connected · Ready';
+    const avatar = document.getElementById('persona-bar-avatar');
+    const name = document.getElementById('persona-bar-name');
+    const status = document.getElementById('persona-bar-status');
+
+    if (avatar) {
+      avatar.textContent = selected.icon;
+      avatar.style.background = selected.bg;
+    }
+    if (name) name.textContent = selected.name;
+    if (status) status.textContent = 'Network Connected · Ready';
     
     renderPersonas();
     renderQuickPrompts();
@@ -172,7 +143,8 @@ function setMode(mode, btnElement) {
     if (btnElement) {
       btnElement.classList.add('active');
     }
-    elements.statMode.textContent = current.label;
+    const modeEl = document.getElementById('stat-mode');
+    if (modeEl) modeEl.textContent = current.label;
   }
 }
 
@@ -228,16 +200,21 @@ function updateSendBtn() {
 }
 
 function updateCtxBar() {
+  const ctxBar = document.getElementById('ctx-bar');
+  const ctxPct = document.getElementById('ctx-pct');
+  if (!ctxBar || !ctxPct) return;
   const approxTokens = Math.min((state.totalTokens + state.conversationHistory.length * 50) / 2000, 1);
   const pct = Math.round(approxTokens * 100);
-  elements.ctxBar.style.width = pct + '%';
-  elements.ctxPct.textContent = pct + '%';
+  ctxBar.style.width = pct + '%';
+  ctxPct.textContent = pct + '%';
 }
 
 function usePrompt(prompt) {
-  elements.chatInput.value = prompt;
-  elements.chatInput.dispatchEvent(new Event('input'));
-  elements.chatInput.focus();
+  const input = document.getElementById('chat-input');
+  if (!input) return;
+  input.value = prompt;
+  input.dispatchEvent(new Event('input'));
+  input.focus();
 }
 
 export function clearChat() {
@@ -248,24 +225,18 @@ export function clearChat() {
 }
 
 export function renderWelcomeScreen() {
-  elements.messages.innerHTML = `
+  const msgsEl = document.getElementById('messages');
+  if (!msgsEl) return;
+
+  msgsEl.innerHTML = `
     <div class="welcome" id="welcome-screen">
       <div class="welcome-icon">✦</div>
-      <h2>MaahirAI 4.0 Autonomous Mission Platform</h2>
-      <p>Multi-Agent Swarms, Deep Web Research, Self-Critique Loops, and PostgreSQL Entity Memory Graph.</p>
-      
-      <div style="display: flex; gap: 8px; justify-content: center; margin: 12px 0; flex-wrap: wrap;">
-        <span style="background: rgba(139,92,246,0.2); color: #a78bfa; padding: 4px 10px; border-radius: 12px; font-size: 11px;">🧠 Planner Agent</span>
-        <span style="background: rgba(59,130,246,0.2); color: #60a5fa; padding: 4px 10px; border-radius: 12px; font-size: 11px;">🔍 Research Agent</span>
-        <span style="background: rgba(16,185,129,0.2); color: #34d399; padding: 4px 10px; border-radius: 12px; font-size: 11px;">⚡ Engineer Agent</span>
-        <span style="background: rgba(245,158,11,0.2); color: #fbbf24; padding: 4px 10px; border-radius: 12px; font-size: 11px;">👁️ Critic Agent</span>
-        <span style="background: rgba(236,72,153,0.2); color: #f472b6; padding: 4px 10px; border-radius: 12px; font-size: 11px;">📝 Synthesizer Agent</span>
-      </div>
+      <h2>What can I help you build or search?</h2>
+      <p>Autonomous Agentic AI connected independently to the network with zero API key required.</p>
 
       <div class="quick-prompts" id="quick-prompts"></div>
     </div>`;
     
-  elements.quickPrompts = document.getElementById('quick-prompts');
   renderQuickPrompts();
 }
 
@@ -336,41 +307,62 @@ function hideTyping() {
 }
 
 function updateStats() {
-  elements.statMsgs.textContent = state.messageCount;
-  elements.statTokens.textContent = state.totalTokens > 999 
+  const msgs = document.getElementById('stat-msgs');
+  const tokens = document.getElementById('stat-tokens');
+  const time = document.getElementById('stat-time');
+
+  if (msgs) msgs.textContent = state.messageCount;
+  if (tokens) tokens.textContent = state.totalTokens > 999 
     ? (state.totalTokens / 1000).toFixed(1) + 'k' 
     : state.totalTokens;
   
   const avg = state.latencies.length 
     ? Math.round(state.latencies.reduce((a, b) => a + b, 0) / state.latencies.length / 100) / 10 
     : 0;
-  elements.statTime.textContent = avg + 's';
+  if (time) time.textContent = avg + 's';
 }
 
-function renderMultiAgentStepCard(bubbleId, event) {
+function renderAgentStepCard(bubbleId, stepEvent) {
   const bubble = document.getElementById(bubbleId);
   if (!bubble) return;
 
-  const card = document.createElement('div');
-  card.className = 'multi-agent-step-card';
-  card.style.margin = '8px 0';
-  card.style.borderRadius = '8px';
-  card.style.background = 'var(--surface2)';
-  card.style.border = `1px solid ${event.agentBg || 'var(--accent)'}`;
-  card.style.padding = '10px 12px';
-  card.style.fontSize = '13px';
+  const stepDiv = document.createElement('div');
+  stepDiv.className = 'agent-step-card';
+  stepDiv.style.margin = '8px 0';
+  stepDiv.style.borderRadius = '8px';
+  stepDiv.style.background = 'var(--surface2)';
+  stepDiv.style.border = '1px solid var(--border2)';
+  stepDiv.style.padding = '10px 12px';
+  stepDiv.style.fontSize = '13px';
 
-  card.innerHTML = `
-    <div style="font-weight: 600; color: ${event.agentBg || 'var(--accent2)'}; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
-      <span>${event.agentIcon} ${escapeHtml(event.agentName)}</span>
-      <span style="font-size: 10px; background: rgba(255,255,255,0.1); padding: 2px 6px; border-radius: 4px; text-transform: uppercase;">${escapeHtml(event.type)}</span>
-    </div>
-    <div style="color: var(--text);">${escapeHtml(event.content)}</div>
-    ${event.data?.artifactHtml ? `<div style="margin-top: 8px;">${event.data.artifactHtml}</div>` : ''}
-  `;
+  if (stepEvent.type === 'thought') {
+    stepDiv.innerHTML = `
+      <div style="font-weight: 600; color: #a78bfa; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
+        <span>💭 Step ${stepEvent.step}: Agent Thought</span>
+      </div>
+      <div style="color: var(--text2); font-style: italic;">${escapeHtml(stepEvent.content)}</div>
+    `;
+  } else if (stepEvent.type === 'tool_call') {
+    stepDiv.style.borderColor = 'rgba(59, 130, 246, 0.4)';
+    stepDiv.innerHTML = `
+      <div style="font-weight: 600; color: #60a5fa; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
+        <span>🛠️ Executing Tool: <code>${escapeHtml(stepEvent.toolName)}</code></span>
+      </div>
+      <pre style="background: rgba(0,0,0,0.3); padding: 6px; border-radius: 4px; margin-top: 4px; overflow-x: auto;"><code>${escapeHtml(JSON.stringify(stepEvent.toolArgs, null, 2))}</code></pre>
+    `;
+  } else if (stepEvent.type === 'tool_result') {
+    stepDiv.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+    stepDiv.innerHTML = `
+      <details>
+        <summary style="font-weight: 600; color: #34d399; cursor: pointer;">👁️ Observation: Tool Result (${escapeHtml(stepEvent.toolName)})</summary>
+        <pre style="background: rgba(0,0,0,0.3); padding: 8px; border-radius: 4px; margin-top: 6px; max-height: 250px; overflow-y: auto;"><code>${escapeHtml(JSON.stringify(stepEvent.result, null, 2))}</code></pre>
+      </details>
+    `;
+  }
 
-  bubble.appendChild(card);
-  elements.messages.scrollTop = elements.messages.scrollHeight;
+  bubble.appendChild(stepDiv);
+  const msgsEl = document.getElementById('messages');
+  if (msgsEl) msgsEl.scrollTop = msgsEl.scrollHeight;
 }
 
 // Sending Logic
@@ -401,64 +393,42 @@ async function sendMessage() {
   if (bubble) bubble.innerHTML = '';
 
   try {
-    if (state.currentMode === 'mission') {
-      const res = await executeAutonomousMission(text, event => {
-        renderMultiAgentStepCard(bubbleId, event);
-      });
-      state.addMessage('assistant', res.report);
-    } else if (state.currentMode === 'research') {
-      const res = await runDeepResearch(text, progress => {
-        renderMultiAgentStepCard(bubbleId, {
-          agentIcon: '🔍',
-          agentName: 'Research Agent',
-          agentBg: '#3b82f6',
-          type: 'search',
-          content: progress.status
+    const finalAnswer = await executeAgentChat(text, stepEvent => {
+      if (stepEvent.type === 'final_answer') {
+        const answerDiv = document.createElement('div');
+        answerDiv.className = 'agent-final-answer';
+        answerDiv.style.marginTop = '12px';
+        answerDiv.innerHTML = renderMarkdown(stepEvent.content);
+        bubble.appendChild(answerDiv);
+      } else {
+        renderAgentStepCard(bubbleId, {
+          step: stepEvent.step,
+          type: stepEvent.type,
+          content: stepEvent.content,
+          toolName: stepEvent.toolName,
+          toolArgs: stepEvent.toolArgs,
+          result: stepEvent.result
         });
-      });
-      if (bubble) {
-        const reportDiv = document.createElement('div');
-        reportDiv.innerHTML = renderMarkdown(res.report);
-        bubble.appendChild(reportDiv);
       }
-      state.addMessage('assistant', res.report);
-    } else {
-      const finalAnswer = await executeAgentChat(text, stepEvent => {
-        if (stepEvent.type === 'final_answer') {
-          const answerDiv = document.createElement('div');
-          answerDiv.className = 'agent-final-answer';
-          answerDiv.style.marginTop = '12px';
-          answerDiv.innerHTML = renderMarkdown(stepEvent.content);
-          bubble.appendChild(answerDiv);
-        } else {
-          renderMultiAgentStepCard(bubbleId, {
-            agentIcon: '🤖',
-            agentName: 'ReAct Agent',
-            agentBg: 'var(--accent)',
-            type: stepEvent.type,
-            content: stepEvent.content || stepEvent.toolName
-          });
-        }
-      });
+    });
 
-      if (bubble && finalAnswer) {
-        let answerDiv = bubble.querySelector('.agent-final-answer');
-        if (!answerDiv) {
-          answerDiv = document.createElement('div');
-          answerDiv.className = 'agent-final-answer';
-          answerDiv.style.marginTop = '12px';
-          bubble.appendChild(answerDiv);
-        }
-        answerDiv.innerHTML = renderMarkdown(finalAnswer);
+    if (bubble && finalAnswer) {
+      let answerDiv = bubble.querySelector('.agent-final-answer');
+      if (!answerDiv) {
+        answerDiv = document.createElement('div');
+        answerDiv.className = 'agent-final-answer';
+        answerDiv.style.marginTop = '12px';
+        bubble.appendChild(answerDiv);
       }
-
-      state.addMessage('assistant', finalAnswer);
+      answerDiv.innerHTML = renderMarkdown(finalAnswer);
     }
+
+    state.addMessage('assistant', finalAnswer);
 
     const elapsed = Date.now() - startTime;
     state.addLatency(elapsed);
-    if (elements.personaBarStatus) elements.personaBarStatus.textContent = `Completed in ${(elapsed / 1000).toFixed(1)}s`;
-    loadMemoryGraph();
+    const personaStatusEl = document.getElementById('persona-bar-status');
+    if (personaStatusEl) personaStatusEl.textContent = `Responded in ${(elapsed / 1000).toFixed(1)}s`;
 
   } catch (err) {
     if (bubble) {
@@ -533,23 +503,31 @@ function renderMarkdown(text) {
 }
 
 function setupEventListeners() {
-  elements.personaList.addEventListener('click', e => {
-    const card = e.target.closest('.persona-card');
-    if (card) setPersona(card.dataset.id);
+  const personaListEl = document.getElementById('persona-list');
+  const messagesEl = document.getElementById('messages');
+
+  if (personaListEl) {
+    personaListEl.addEventListener('click', e => {
+      const card = e.target.closest('.persona-card');
+      if (card) setPersona(card.dataset.id);
+    });
+  }
+
+  if (messagesEl) {
+    messagesEl.addEventListener('click', e => {
+      const qPrompt = e.target.closest('.quick-prompt');
+      if (qPrompt) usePrompt(qPrompt.dataset.prompt);
+    });
+  }
+
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', e => {
+      const text = e.target.textContent.toLowerCase();
+      if (text.includes('standard')) setMode('standard', e.target);
+      else if (text.includes('concise')) setMode('concise', e.target);
+      else if (text.includes('expert')) setMode('expert', e.target);
+    });
   });
-
-  elements.messages.addEventListener('click', e => {
-    const qPrompt = e.target.closest('.quick-prompt');
-    if (qPrompt) usePrompt(qPrompt.dataset.prompt);
-  });
-
-  const btnStd = document.getElementById('mode-std');
-  const btnMission = document.getElementById('mode-mission');
-  const btnResearch = document.getElementById('mode-research');
-
-  if (btnStd) btnStd.addEventListener('click', e => setMode('standard', e.target));
-  if (btnMission) btnMission.addEventListener('click', e => setMode('mission', e.target));
-  if (btnResearch) btnResearch.addEventListener('click', e => setMode('research', e.target));
 
   const openModal = () => {
     if (elements.providerSelect) elements.providerSelect.value = state.provider;
@@ -557,10 +535,12 @@ function setupEventListeners() {
     if (elements.ollamaModelInput) elements.ollamaModelInput.value = state.ollamaModel;
     if (elements.backendUrlInput) elements.backendUrlInput.value = config.getBackendUrl();
     if (elements.apiKeyInput) elements.apiKeyInput.value = state.apiKey;
-    elements.settingsModal.classList.add('active');
+    if (elements.settingsModal) elements.settingsModal.classList.add('active');
   };
 
-  const closeModal = () => elements.settingsModal.classList.remove('active');
+  const closeModal = () => {
+    if (elements.settingsModal) elements.settingsModal.classList.remove('active');
+  };
 
   if (elements.openSettingsBtn) elements.openSettingsBtn.addEventListener('click', openModal);
   if (elements.closeSettingsBtn) elements.closeSettingsBtn.addEventListener('click', closeModal);
@@ -580,8 +560,10 @@ function setupEventListeners() {
     });
   }
 
-  elements.settingsModal.addEventListener('click', e => {
-    if (e.target === elements.settingsModal) closeModal();
-  });
+  if (elements.settingsModal) {
+    elements.settingsModal.addEventListener('click', e => {
+      if (e.target === elements.settingsModal) closeModal();
+    });
+  }
 }
 export { sendMessage };
