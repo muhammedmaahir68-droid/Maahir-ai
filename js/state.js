@@ -15,8 +15,8 @@ export const state = {
   currentMode: 'standard',
   isStreaming: false,
   
-  // AI Inference Provider Configuration (Defaults to Local Zero-API-Key Ollama / Server)
-  provider: localStorage.getItem('maahir_provider') || 'ollama',
+  // AI Inference Provider Configuration (Defaults to Local Zero-API-Key Server Engine)
+  provider: localStorage.getItem('maahir_provider') || 'local_server',
   ollamaHost: localStorage.getItem('maahir_ollama_host') || 'http://127.0.0.1:11434',
   ollamaModel: localStorage.getItem('maahir_ollama_model') || 'llama3',
   apiKey: localStorage.getItem('maahir_api_key') || '',

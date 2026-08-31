@@ -369,13 +369,15 @@ function renderMultiAgentStepCard(bubbleId, event) {
 
 // Sending Logic
 async function sendMessage() {
-  const input = elements.chatInput;
+  const input = document.getElementById('chat-input');
+  if (!input) return;
   const text = input.value.trim();
   if (!text || state.isStreaming) return;
 
   input.value = '';
   input.style.height = 'auto';
-  elements.charCount.textContent = '0 chars';
+  const charCountEl = document.getElementById('char-count');
+  if (charCountEl) charCountEl.textContent = '0 chars';
   state.isStreaming = true;
   updateSendBtn();
 
@@ -432,12 +434,24 @@ async function sendMessage() {
           });
         }
       });
+
+      if (bubble && finalAnswer) {
+        let answerDiv = bubble.querySelector('.agent-final-answer');
+        if (!answerDiv) {
+          answerDiv = document.createElement('div');
+          answerDiv.className = 'agent-final-answer';
+          answerDiv.style.marginTop = '12px';
+          bubble.appendChild(answerDiv);
+        }
+        answerDiv.innerHTML = renderMarkdown(finalAnswer);
+      }
+
       state.addMessage('assistant', finalAnswer);
     }
 
     const elapsed = Date.now() - startTime;
     state.addLatency(elapsed);
-    elements.personaBarStatus.textContent = `Completed in ${(elapsed / 1000).toFixed(1)}s`;
+    if (elements.personaBarStatus) elements.personaBarStatus.textContent = `Completed in ${(elapsed / 1000).toFixed(1)}s`;
     loadMemoryGraph();
 
   } catch (err) {
