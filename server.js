@@ -2,10 +2,9 @@ import express from 'express';
 import cors from 'cors';
 import http from 'http';
 import https from 'https';
-import fs from 'fs';
-import path from 'path';
 import zlib from 'zlib';
 import { fileURLToPath } from 'url';
+import path from 'path';
 import dotenv from 'dotenv';
 import { 
   initDatabase, 
@@ -15,7 +14,9 @@ import {
   getConversationMessages, 
   clearAllConversations, 
   updateStatsDb, 
-  getStatsDb 
+  getStatsDb,
+  saveEntityMemory,
+  getMemoryGraph
 } from './db.js';
 
 dotenv.config();
@@ -26,7 +27,6 @@ const PORT = process.env.PORT || 3000;
 
 const app = express();
 
-// Configure CORS for Vercel frontend requests
 const allowedOrigins = process.env.FRONTEND_URL 
   ? process.env.FRONTEND_URL.split(',').map(s => s.trim()) 
   : '*';
@@ -108,8 +108,7 @@ function htmlToText(html) {
   text = text.replace(/<li[^>]*>(.*?)<\/li>/gi, '\n- $1');
   text = text.replace(/<a[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gi, '$2 ($1)');
   text = text.replace(/<[^>]+>/g, '');
-  text = text.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-  return text.replace(/\n\s*\n\s*\n/g, '\n\n').trim();
+  return text.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\n\s*\n\s*\n/g, '\n\n').trim();
 }
 
 function parseDuckDuckGoResults(html) {
@@ -133,24 +132,14 @@ function parseDuckDuckGoResults(html) {
   return results;
 }
 
-// ----------------------------------------------------
 // API ROUTES
-// ----------------------------------------------------
-
-// 1. Health check for Render
 app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'ok',
-    service: 'MaahirAI Backend',
-    timestamp: new Date().toISOString()
-  });
+  res.json({ status: 'ok', service: 'MaahirAI 4.0 Backend', version: '4.0.0', timestamp: new Date().toISOString() });
 });
 
-// 2. Network Search API
 app.get('/api/search', async (req, res) => {
   const query = req.query.q;
   if (!query) return res.status(400).json({ error: 'Query parameter "q" is required' });
-
   try {
     const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
     const resp = await makeRequest(searchUrl);
@@ -161,11 +150,9 @@ app.get('/api/search', async (req, res) => {
   }
 });
 
-// 3. Web Page Reader API
 app.get('/api/fetch', async (req, res) => {
   const targetUrl = req.query.url;
   if (!targetUrl) return res.status(400).json({ error: 'Parameter "url" is required' });
-
   try {
     const resp = await makeRequest(targetUrl);
     const plainText = htmlToText(resp.body);
@@ -175,7 +162,6 @@ app.get('/api/fetch', async (req, res) => {
   }
 });
 
-// 4. Ollama Proxy Endpoint
 app.post('/api/ollama/proxy', async (req, res) => {
   try {
     const ollamaHost = req.headers['x-ollama-host'] || 'http://127.0.0.1:11434';
@@ -190,28 +176,23 @@ app.post('/api/ollama/proxy', async (req, res) => {
   }
 });
 
-// 5. Database CRUD Endpoints for Conversations & Messages
+// Database CRUD Endpoints
 app.get('/api/conversations', async (req, res) => {
-  const conversations = await getConversations();
-  res.json(conversations);
+  res.json(await getConversations());
 });
 
 app.post('/api/conversations', async (req, res) => {
   const { id, personaId, title } = req.body;
-  if (!id) return res.status(400).json({ error: 'Conversation id is required' });
-  const result = await saveConversation(id, personaId, title);
-  res.json(result);
+  res.json(await saveConversation(id, personaId, title));
 });
 
 app.get('/api/conversations/:id/messages', async (req, res) => {
-  const messages = await getConversationMessages(req.params.id);
-  res.json(messages);
+  res.json(await getConversationMessages(req.params.id));
 });
 
 app.post('/api/conversations/:id/messages', async (req, res) => {
   const { id, role, content, stepData } = req.body;
-  const msg = await addMessageToDb(id || ('msg-' + Date.now()), req.params.id, role, content, stepData);
-  res.json(msg);
+  res.json(await addMessageToDb(id || ('msg-' + Date.now()), req.params.id, role, content, stepData));
 });
 
 app.delete('/api/conversations', async (req, res) => {
@@ -220,8 +201,7 @@ app.delete('/api/conversations', async (req, res) => {
 });
 
 app.get('/api/stats', async (req, res) => {
-  const stats = await getStatsDb();
-  res.json(stats);
+  res.json(await getStatsDb());
 });
 
 app.post('/api/stats', async (req, res) => {
@@ -230,13 +210,24 @@ app.post('/api/stats', async (req, res) => {
   res.json({ success: true });
 });
 
+// Entity Memory Graph Endpoints
+app.get('/api/memory/graph', async (req, res) => {
+  res.json(await getMemoryGraph());
+});
+
+app.post('/api/memory/entity', async (req, res) => {
+  const { subject, predicate, object, metadata } = req.body;
+  if (!subject || !predicate || !object) return res.status(400).json({ error: 'subject, predicate, and object are required' });
+  const result = await saveEntityMemory(subject, predicate, object, metadata);
+  res.json(result);
+});
+
 // Serve static assets for local hosting
 app.use(express.static(__dirname));
 
 app.listen(PORT, () => {
   console.log(`\n==================================================`);
-  console.log(`🚀 MaahirAI Backend API active on port: ${PORT}`);
+  console.log(`🚀 MaahirAI 4.0 Backend API active on port: ${PORT}`);
   console.log(`🏥 Health Check: http://localhost:${PORT}/api/health`);
-  console.log(`🌐 CORS Allowed Origins: ${allowedOrigins}`);
   console.log(`==================================================\n`);
 });

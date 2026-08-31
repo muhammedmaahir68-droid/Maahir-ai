@@ -13,6 +13,7 @@ let isConnected = false;
 const memoryDb = {
   conversations: [],
   messages: [],
+  entities: [],
   stats: { id: 'global_stats', message_count: 0, total_tokens: 0, total_latency_ms: 0 }
 };
 
@@ -58,6 +59,15 @@ export async function initDatabase() {
         total_tokens INT DEFAULT 0,
         total_latency_ms INT DEFAULT 0,
         updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS entity_memory (
+        id VARCHAR(64) PRIMARY KEY,
+        subject VARCHAR(128) NOT NULL,
+        predicate VARCHAR(64) NOT NULL,
+        object VARCHAR(128) NOT NULL,
+        metadata JSONB DEFAULT '{}'::jsonb,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `);
 
@@ -188,4 +198,38 @@ export async function getStatsDb() {
     }
   }
   return memoryDb.stats;
+}
+
+// Entity Knowledge Graph Operations
+export async function saveEntityMemory(subject, predicate, object, metadata = {}) {
+  const id = `ent-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  if (pool && isConnected) {
+    try {
+      await pool.query(`
+        INSERT INTO entity_memory (id, subject, predicate, object, metadata)
+        VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (id) DO UPDATE
+        SET predicate = $3, object = $4, metadata = $5
+      `, [id, subject, predicate, object, JSON.stringify(metadata)]);
+      return { id, subject, predicate, object, metadata };
+    } catch (e) {
+      console.error('DB saveEntityMemory error:', e.message);
+    }
+  }
+
+  const ent = { id, subject, predicate, object, metadata, created_at: new Date().toISOString() };
+  memoryDb.entities.push(ent);
+  return ent;
+}
+
+export async function getMemoryGraph() {
+  if (pool && isConnected) {
+    try {
+      const res = await pool.query('SELECT * FROM entity_memory ORDER BY created_at DESC LIMIT 50');
+      return res.rows;
+    } catch (e) {
+      console.error('DB getMemoryGraph error:', e.message);
+    }
+  }
+  return memoryDb.entities;
 }
