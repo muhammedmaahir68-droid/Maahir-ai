@@ -177,13 +177,15 @@ function setMode(mode, btnElement) {
 }
 
 function setupInput() {
-  const input = elements.chatInput;
+  const input = document.getElementById('chat-input');
+  const sendBtn = document.getElementById('send-btn');
   if (!input) return;
 
   const handleTextChange = () => {
     input.style.height = 'auto';
     input.style.height = Math.min(input.scrollHeight, 140) + 'px';
-    if (elements.charCount) elements.charCount.textContent = input.value.length + ' chars';
+    const charCountEl = document.getElementById('char-count');
+    if (charCountEl) charCountEl.textContent = input.value.length + ' chars';
     updateSendBtn();
     updateCtxBar();
   };
@@ -202,19 +204,27 @@ function setupInput() {
     }
   });
 
-  if (elements.sendBtn) {
-    elements.sendBtn.addEventListener('click', e => {
-      e.preventDefault();
-      if (!state.isStreaming && input.value.trim()) {
-        sendMessage();
-      }
-    });
+  const triggerSend = e => {
+    if (e) e.preventDefault();
+    const curVal = input.value.trim();
+    if (!state.isStreaming && curVal) {
+      sendMessage();
+    }
+  };
+
+  if (sendBtn) {
+    sendBtn.addEventListener('click', triggerSend);
+    sendBtn.addEventListener('touchstart', triggerSend);
   }
 }
 
 function updateSendBtn() {
-  const val = elements.chatInput.value.trim();
-  elements.sendBtn.disabled = !val || state.isStreaming;
+  const input = document.getElementById('chat-input');
+  const btn = document.getElementById('send-btn');
+  if (!input || !btn) return;
+  const val = input.value.trim();
+  btn.style.opacity = val && !state.isStreaming ? '1' : '0.4';
+  btn.style.cursor = val && !state.isStreaming ? 'pointer' : 'default';
 }
 
 function updateCtxBar() {
