@@ -180,22 +180,36 @@ function setupInput() {
   const input = elements.chatInput;
   if (!input) return;
 
-  input.addEventListener('input', () => {
+  const handleTextChange = () => {
     input.style.height = 'auto';
     input.style.height = Math.min(input.scrollHeight, 140) + 'px';
-    elements.charCount.textContent = input.value.length + ' chars';
+    if (elements.charCount) elements.charCount.textContent = input.value.length + ' chars';
     updateSendBtn();
     updateCtxBar();
-  });
+  };
+
+  input.addEventListener('input', handleTextChange);
+  input.addEventListener('keyup', handleTextChange);
+  input.addEventListener('change', handleTextChange);
+  input.addEventListener('paste', () => setTimeout(handleTextChange, 10));
 
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      if (!state.isStreaming) {
+      if (!state.isStreaming && input.value.trim()) {
         sendMessage();
       }
     }
   });
+
+  if (elements.sendBtn) {
+    elements.sendBtn.addEventListener('click', e => {
+      e.preventDefault();
+      if (!state.isStreaming && input.value.trim()) {
+        sendMessage();
+      }
+    });
+  }
 }
 
 function updateSendBtn() {
