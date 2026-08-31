@@ -393,34 +393,21 @@ async function sendMessage() {
   if (bubble) bubble.innerHTML = '';
 
   try {
+    if (bubble) {
+      bubble.innerHTML = `<div class="typing-indicator" style="display:flex;gap:6px;align-items:center;color:var(--text3);font-size:13px;"><div class="typing-dot"></div> Thinking...</div>`;
+    }
+
     const finalAnswer = await executeAgentChat(text, stepEvent => {
-      if (stepEvent.type === 'final_answer') {
-        const answerDiv = document.createElement('div');
-        answerDiv.className = 'agent-final-answer';
-        answerDiv.style.marginTop = '12px';
-        answerDiv.innerHTML = renderMarkdown(stepEvent.content);
-        bubble.appendChild(answerDiv);
-      } else {
-        renderAgentStepCard(bubbleId, {
-          step: stepEvent.step,
-          type: stepEvent.type,
-          content: stepEvent.content,
-          toolName: stepEvent.toolName,
-          toolArgs: stepEvent.toolArgs,
-          result: stepEvent.result
-        });
+      if (bubble && stepEvent.type === 'tool_call') {
+        const toolLabel = stepEvent.toolName === 'web_search' 
+          ? 'Searching the web...' 
+          : (stepEvent.toolName === 'read_url' ? 'Reading web page...' : 'Analyzing...');
+        bubble.innerHTML = `<div style="display:flex;gap:6px;align-items:center;color:var(--teal);font-size:13px;font-style:italic;"><span>🔍</span> ${toolLabel}</div>`;
       }
     });
 
-    if (bubble && finalAnswer) {
-      let answerDiv = bubble.querySelector('.agent-final-answer');
-      if (!answerDiv) {
-        answerDiv = document.createElement('div');
-        answerDiv.className = 'agent-final-answer';
-        answerDiv.style.marginTop = '12px';
-        bubble.appendChild(answerDiv);
-      }
-      answerDiv.innerHTML = renderMarkdown(finalAnswer);
+    if (bubble) {
+      bubble.innerHTML = renderMarkdown(finalAnswer);
     }
 
     state.addMessage('assistant', finalAnswer);
