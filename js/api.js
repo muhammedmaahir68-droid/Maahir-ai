@@ -1,78 +1,65 @@
 import { state } from './state.js';
+import { runAgentLoop } from './agent.js';
+import { config } from './config.js';
 
-/**
- * Sends a message stream request to the Anthropic API and yields events as they arrive.
- * @yields {Object} The parsed event data from the stream.
- */
-export async function* sendChatMessageStream() {
-  if (!state.apiKey) {
-    throw new Error('API key is missing. Please configure your Anthropic API key in Settings.');
-  }
-
-  const systemPrompt = state.getSystemPrompt();
-
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'anthropic-version': '2023-06-01',
-      'anthropic-dangerous-direct-browser-access': 'true',
-      'x-api-key': state.apiKey
-    },
-    body: JSON.stringify({
-      model: state.model,
-      max_tokens: 1024,
-      system: systemPrompt,
-      stream: true,
-      messages: state.conversationHistory
-    })
+export async function executeAgentChat(userMessage, onAgentStep) {
+  return await runAgentLoop({
+    userPrompt: userMessage,
+    onStep: onAgentStep
   });
+}
 
-  if (!response.ok) {
-    let errMsg = `HTTP Error ${response.status}`;
-    try {
-      const errorJson = await response.json();
-      if (errorJson?.error?.message) {
-        errMsg = errorJson.error.message;
-      }
-    } catch {}
-    throw new Error(errMsg);
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-
+// Database Synchronization Helpers
+export async function syncConversationToDb(id, personaId, title) {
+  const backendUrl = config.getBackendUrl();
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop(); // Hold onto incomplete last line
-
-      for (const line of lines) {
-        const cleanLine = line.trim();
-        if (!cleanLine) continue;
-
-        if (cleanLine.startsWith('data: ')) {
-          const dataContent = cleanLine.slice(6).trim();
-          if (dataContent === '[DONE]') continue;
-
-          try {
-            const parsed = JSON.parse(dataContent);
-            yield parsed;
-          } catch (err) {
-            // Ignore JSON parsing errors for partial/incomplete chunks
-          }
-        }
-      }
-    }
-  } finally {
-    reader.releaseLock();
+    const resp = await fetch(`${backendUrl}/api/conversations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, personaId, title })
+    });
+    return resp.ok;
+  } catch (e) {
+    return false;
   }
 }
+
+export async function syncMessageToDb(convId, msgId, role, content, stepData = {}) {
+  const backendUrl = config.getBackendUrl();
+  try {
+    const resp = await fetch(`${backendUrl}/api/conversations/${convId}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: msgId, role, content, stepData })
+    });
+    return resp.ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+export async function syncStatsToDb(messageCount, tokens, latencyMs) {
+  const backendUrl = config.getBackendUrl();
+  try {
+    const resp = await fetch(`${backendUrl}/api/stats`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messageCount, tokens, latencyMs })
+    });
+    return resp.ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+export async function clearRemoteConversations() {
+  const backendUrl = config.getBackendUrl();
+  try {
+    const resp = await fetch(`${backendUrl}/api/conversations`, { method: 'DELETE' });
+    return resp.ok;
+  } catch (e) {
+    return false;
+  }
+}
+
 export { state };

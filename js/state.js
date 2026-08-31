@@ -14,8 +14,17 @@ export const state = {
   latencies: [],
   currentMode: 'standard',
   isStreaming: false,
+  
+  // AI Inference Provider Configuration (Defaults to Local Zero-API-Key Ollama / Server)
+  provider: localStorage.getItem('maahir_provider') || 'ollama',
+  ollamaHost: localStorage.getItem('maahir_ollama_host') || 'http://127.0.0.1:11434',
+  ollamaModel: localStorage.getItem('maahir_ollama_model') || 'llama3',
   apiKey: localStorage.getItem('maahir_api_key') || '',
   model: localStorage.getItem('maahir_model') || 'claude-3-5-sonnet-latest',
+  
+  // Agentic Tools configuration
+  enabledTools: JSON.parse(localStorage.getItem('maahir_tools') || '["web_search", "read_url", "execute_code", "get_system_info", "calculator"]'),
+  maxAgentSteps: parseInt(localStorage.getItem('maahir_max_steps') || '5', 10),
 
   setPersona(personaId) {
     const found = PERSONAS.find(p => p.id === personaId);
@@ -35,6 +44,18 @@ export const state = {
     return null;
   },
 
+  setProvider(provider) {
+    this.provider = provider;
+    localStorage.setItem('maahir_provider', provider);
+  },
+
+  setOllamaSettings(host, model) {
+    this.ollamaHost = host.trim();
+    this.ollamaModel = model.trim();
+    localStorage.setItem('maahir_ollama_host', this.ollamaHost);
+    localStorage.setItem('maahir_ollama_model', this.ollamaModel);
+  },
+
   setApiKey(key) {
     this.apiKey = key.trim();
     localStorage.setItem('maahir_api_key', this.apiKey);
@@ -43,6 +64,15 @@ export const state = {
   setModel(modelName) {
     this.model = modelName.trim();
     localStorage.setItem('maahir_model', this.model);
+  },
+
+  toggleTool(toolName, enabled) {
+    if (enabled && !this.enabledTools.includes(toolName)) {
+      this.enabledTools.push(toolName);
+    } else if (!enabled) {
+      this.enabledTools = this.enabledTools.filter(t => t !== toolName);
+    }
+    localStorage.setItem('maahir_tools', JSON.stringify(this.enabledTools));
   },
 
   addMessage(role, content) {

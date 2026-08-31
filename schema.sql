@@ -1,0 +1,26 @@
+-- PostgreSQL DDL Schema for MaahirAI Backend
+
+CREATE TABLE IF NOT EXISTS conversations (
+  id VARCHAR(64) PRIMARY KEY,
+  persona_id VARCHAR(64) NOT NULL DEFAULT 'general',
+  title VARCHAR(255) NOT NULL DEFAULT 'New Chat',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id VARCHAR(64) PRIMARY KEY,
+  conversation_id VARCHAR(64) REFERENCES conversations(id) ON DELETE CASCADE,
+  role VARCHAR(32) NOT NULL,
+  content TEXT NOT NULL,
+  step_data JSONB DEFAULT '{}'::jsonb,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS session_stats (
+  id VARCHAR(64) PRIMARY KEY DEFAULT 'global_stats',
+  message_count INT DEFAULT 0,
+  total_tokens INT DEFAULT 0,
+  total_latency_ms INT DEFAULT 0,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);

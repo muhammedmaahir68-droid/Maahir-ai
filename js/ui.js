@@ -1,6 +1,7 @@
 import { PERSONAS } from './personas.js';
 import { state, MODES } from './state.js';
-import { sendChatMessageStream } from './api.js';
+import { executeAgentChat, syncConversationToDb, syncMessageToDb, syncStatsToDb, clearRemoteConversations } from './api.js';
+import { config } from './config.js';
 
 // DOM Elements
 const elements = {
@@ -19,6 +20,7 @@ const elements = {
   personaBarAvatar: document.getElementById('persona-bar-avatar'),
   personaBarName: document.getElementById('persona-bar-name'),
   personaBarStatus: document.getElementById('persona-bar-status'),
+  providerBadge: document.getElementById('provider-badge'),
   
   // Settings Modal
   settingsModal: document.getElementById('settings-modal'),
@@ -26,10 +28,12 @@ const elements = {
   closeSettingsBtn: document.getElementById('close-settings-btn'),
   saveSettingsBtn: document.getElementById('save-settings-btn'),
   cancelSettingsBtn: document.getElementById('cancel-settings-btn'),
+  providerSelect: document.getElementById('provider-select'),
+  ollamaHostInput: document.getElementById('ollama-host-input'),
+  ollamaModelInput: document.getElementById('ollama-model-input'),
+  backendUrlInput: document.getElementById('backend-url-input'),
   apiKeyInput: document.getElementById('api-key-input'),
-  modelSelect: document.getElementById('model-select'),
-  togglePasswordBtn: document.getElementById('toggle-password-btn'),
-  apiKeyWarning: document.getElementById('api-key-warning')
+  togglePasswordBtn: document.getElementById('toggle-password-btn')
 };
 
 let lastAiMsgId = null;
@@ -39,14 +43,48 @@ export function initUI() {
   renderWelcomeScreen();
   setupInput();
   setupEventListeners();
+  setupToolToggles();
   updateSendBtn();
   updateStats();
   updateCtxBar();
-  updateApiKeyBadge();
+  updateProviderBadge();
   
   // Load saved configurations into forms
-  elements.apiKeyInput.value = state.apiKey;
-  elements.modelSelect.value = state.model;
+  if (elements.providerSelect) elements.providerSelect.value = state.provider;
+  if (elements.ollamaHostInput) elements.ollamaHostInput.value = state.ollamaHost;
+  if (elements.ollamaModelInput) elements.ollamaModelInput.value = state.ollamaModel;
+  if (elements.apiKeyInput) elements.apiKeyInput.value = state.apiKey;
+}
+
+function updateProviderBadge() {
+  if (!elements.providerBadge) return;
+  if (state.provider === 'ollama') {
+    elements.providerBadge.textContent = `Ollama (${state.ollamaModel})`;
+    elements.providerBadge.style.background = 'rgba(59, 130, 246, 0.2)';
+    elements.providerBadge.style.color = '#60a5fa';
+  } else if (state.provider === 'local_server') {
+    elements.providerBadge.textContent = `Local Engine (Zero API Key)`;
+    elements.providerBadge.style.background = 'rgba(16, 185, 129, 0.2)';
+    elements.providerBadge.style.color = '#34d399';
+  } else {
+    elements.providerBadge.textContent = `Claude API`;
+    elements.providerBadge.style.background = 'rgba(168, 85, 247, 0.2)';
+    elements.providerBadge.style.color = '#c084fc';
+  }
+}
+
+function setupToolToggles() {
+  const tools = ['web_search', 'read_url', 'execute_code', 'calculator'];
+  tools.forEach(t => {
+    const chk = document.getElementById(`tool-${t}`);
+    if (chk) {
+      chk.checked = state.enabledTools.includes(t);
+      chk.addEventListener('change', e => {
+        state.toggleTool(t, e.target.checked);
+        showToast(`${t} tool ${e.target.checked ? 'enabled' : 'disabled'}`);
+      });
+    }
+  });
 }
 
 // Rendering Functions
@@ -73,22 +111,13 @@ export function renderQuickPrompts() {
   `).join('');
 }
 
-function updateApiKeyBadge() {
-  if (!elements.apiKeyWarning) return;
-  if (state.apiKey) {
-    elements.apiKeyWarning.style.display = 'none';
-  } else {
-    elements.apiKeyWarning.style.display = 'inline-block';
-  }
-}
-
 function setPersona(id) {
   const selected = state.setPersona(id);
   if (selected) {
     elements.personaBarAvatar.textContent = selected.icon;
     elements.personaBarAvatar.style.background = selected.bg;
     elements.personaBarName.textContent = selected.name;
-    elements.personaBarStatus.textContent = 'Powered by Claude · Ready';
+    elements.personaBarStatus.textContent = 'Network Connected · Ready';
     
     renderPersonas();
     renderQuickPrompts();
@@ -157,56 +186,24 @@ export function clearChat() {
 }
 
 export function renderWelcomeScreen() {
-  const isKeyMissing = !state.apiKey;
   elements.messages.innerHTML = `
     <div class="welcome" id="welcome-screen">
       <div class="welcome-icon">✦</div>
-      <h2>What can I help you with?</h2>
-      <p>Choose a persona from the sidebar or start chatting. I'm powered by Claude and ready to assist.</p>
+      <h2>What can I help you build or search?</h2>
+      <p>Autonomous Agentic AI connected independently to the network with zero API key required.</p>
       
-      ${isKeyMissing ? `
-        <div class="setup-card" id="welcome-setup-card">
-          <h4>🔑 Get Started with MaahirAI</h4>
-          <p>To begin, please enter your Anthropic API key below. It is stored securely in your browser's local storage.</p>
-          <div class="setup-input-group">
-            <input type="password" id="welcome-key-input" class="setup-input" placeholder="sk-ant-...">
-            <button id="welcome-save-btn" class="setup-btn">Save Key</button>
-          </div>
-          <p style="font-size: 11px !important; color: var(--text3) !important;">Don't have a key? Get one from the <a href="https://console.anthropic.com/" target="_blank" class="setup-link">Anthropic Console</a>.</p>
-        </div>
-      ` : ''}
-      
+      <div style="display: flex; gap: 8px; justify-content: center; margin: 12px 0; flex-wrap: wrap;">
+        <span style="background: rgba(59,130,246,0.15); color: #60a5fa; padding: 4px 10px; border-radius: 12px; font-size: 11px;">🔍 Live Web Search</span>
+        <span style="background: rgba(16,185,129,0.15); color: #34d399; padding: 4px 10px; border-radius: 12px; font-size: 11px;">📄 Web Scraper</span>
+        <span style="background: rgba(168,85,247,0.15); color: #c084fc; padding: 4px 10px; border-radius: 12px; font-size: 11px;">⚡ JS Code Execution</span>
+        <span style="background: rgba(245,158,11,0.15); color: #fbbf24; padding: 4px 10px; border-radius: 12px; font-size: 11px;">🧠 ReAct Thought Loop</span>
+      </div>
+
       <div class="quick-prompts" id="quick-prompts"></div>
     </div>`;
     
-  // Re-bind quick prompts container reference
   elements.quickPrompts = document.getElementById('quick-prompts');
   renderQuickPrompts();
-  
-  if (isKeyMissing) {
-    const welcomeKeyInput = document.getElementById('welcome-key-input');
-    const welcomeSaveBtn = document.getElementById('welcome-save-btn');
-    
-    if (welcomeSaveBtn && welcomeKeyInput) {
-      welcomeSaveBtn.addEventListener('click', () => {
-        const key = welcomeKeyInput.value.trim();
-        if (!key) return;
-        state.setApiKey(key);
-        elements.apiKeyInput.value = state.apiKey; // sync settings modal
-        updateApiKeyBadge();
-        showToast('API key configured successfully!');
-        
-        // Re-render the welcome screen now that key is set
-        renderWelcomeScreen();
-      });
-      
-      welcomeKeyInput.addEventListener('keydown', e => {
-        if (e.key === 'Enter') {
-          welcomeSaveBtn.click();
-        }
-      });
-    }
-  }
 }
 
 function clearMessages() {
@@ -218,7 +215,7 @@ function hideWelcome() {
   if (w) w.remove();
 }
 
-function addMessage(role, content, streaming = false) {
+function addMessage(role, content) {
   hideWelcome();
   const isUser = role === 'user';
   const id = 'msg-' + Date.now();
@@ -235,33 +232,17 @@ function addMessage(role, content, streaming = false) {
         <span class="msg-name">${isUser ? 'You' : state.activePersona.name}</span>
         <span>${time}</span>
       </div>
-      <div class="msg-bubble ${isUser ? 'user' : 'ai'} ${streaming ? 'streaming' : ''}" id="${id}-bubble">
+      <div class="msg-bubble ${isUser ? 'user' : 'ai'}" id="${id}-bubble">
         ${isUser ? escapeHtml(content) : renderMarkdown(content)}
       </div>
       ${!isUser ? `<div class="msg-actions">
         <button class="msg-action-btn" data-copy-id="${id}-bubble">Copy</button>
-        <button class="msg-action-btn" id="regen-btn">Regen</button>
       </div>` : ''}
     </div>`;
 
   elements.messages.appendChild(div);
   elements.messages.scrollTop = elements.messages.scrollHeight;
   return id;
-}
-
-function updateStreamBubble(id, text) {
-  const bubble = document.getElementById(id + '-bubble');
-  if (bubble) {
-    bubble.innerHTML = renderMarkdown(text);
-    elements.messages.scrollTop = elements.messages.scrollHeight;
-  }
-}
-
-function finalizeStreamBubble(id) {
-  const bubble = document.getElementById(id + '-bubble');
-  if (bubble) {
-    bubble.classList.remove('streaming');
-  }
 }
 
 function showTyping() {
@@ -297,156 +278,99 @@ function updateStats() {
   elements.statTime.textContent = avg + 's';
 }
 
-// Sending Logic
-function addApiKeySetupMessage() {
-  hideWelcome();
-  const id = 'msg-setup-' + Date.now();
-  const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+// Agent Step Card Renderer in UI
+function renderAgentStepCard(msgBubbleId, stepEvent) {
+  const bubble = document.getElementById(msgBubbleId);
+  if (!bubble) return;
 
-  const div = document.createElement('div');
-  div.className = 'message ai';
-  div.id = id;
+  const stepDiv = document.createElement('div');
+  stepDiv.className = 'agent-step-card';
+  stepDiv.style.margin = '8px 0';
+  stepDiv.style.borderRadius = '8px';
+  stepDiv.style.background = 'var(--surface2)';
+  stepDiv.style.border = '1px solid var(--border2)';
+  stepDiv.style.padding = '10px 12px';
+  stepDiv.style.fontSize = '13px';
 
-  div.innerHTML = `
-    <div class="msg-avatar ai">${state.activePersona.icon}</div>
-    <div class="msg-body">
-      <div class="msg-meta">
-        <span class="msg-name">${state.activePersona.name}</span>
-        <span>${time}</span>
+  if (stepEvent.type === 'thought') {
+    stepDiv.innerHTML = `
+      <div style="font-weight: 600; color: #a78bfa; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
+        <span>💭 Step ${stepEvent.step}: Agent Thought</span>
       </div>
-      <div class="msg-bubble ai" id="${id}-bubble">
-        <div class="setup-card inline">
-          <h4>🔑 Anthropic API Key Required</h4>
-          <p>To chat with MaahirAI, you need to configure your API key. It will be stored securely in your local browser storage.</p>
-          <div class="setup-input-group">
-            <input type="password" id="${id}-key-input" class="setup-input" placeholder="sk-ant-...">
-            <button id="${id}-save-btn" class="setup-btn">Save Key</button>
-          </div>
-          <p style="font-size: 11px !important; color: var(--text3) !important;">Don't have a key? Get one from the <a href="https://console.anthropic.com/" target="_blank" class="setup-link">Anthropic Console</a>.</p>
-        </div>
+      <div style="color: var(--text2); font-style: italic;">${escapeHtml(stepEvent.content)}</div>
+    `;
+  } else if (stepEvent.type === 'tool_call') {
+    stepDiv.style.borderColor = 'rgba(59, 130, 246, 0.4)';
+    stepDiv.innerHTML = `
+      <div style="font-weight: 600; color: #60a5fa; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
+        <span>🛠️ Executing Tool: <code>${escapeHtml(stepEvent.toolName)}</code></span>
       </div>
-    </div>`;
+      <pre style="background: rgba(0,0,0,0.3); padding: 6px; border-radius: 4px; margin-top: 4px; overflow-x: auto;"><code>${escapeHtml(JSON.stringify(stepEvent.toolArgs, null, 2))}</code></pre>
+    `;
+  } else if (stepEvent.type === 'tool_result') {
+    stepDiv.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+    stepDiv.innerHTML = `
+      <details>
+        <summary style="font-weight: 600; color: #34d399; cursor: pointer;">👁️ Observation: Tool Result (${escapeHtml(stepEvent.toolName)})</summary>
+        <pre style="background: rgba(0,0,0,0.3); padding: 8px; border-radius: 4px; margin-top: 6px; max-height: 250px; overflow-y: auto;"><code>${escapeHtml(JSON.stringify(stepEvent.result, null, 2))}</code></pre>
+      </details>
+    `;
+  }
 
-  elements.messages.appendChild(div);
+  bubble.appendChild(stepDiv);
   elements.messages.scrollTop = elements.messages.scrollHeight;
-
-  const keyInput = div.querySelector(`#${id}-key-input`);
-  const saveBtn = div.querySelector(`#${id}-save-btn`);
-
-  const handleSave = () => {
-    const key = keyInput.value.trim();
-    if (!key) return;
-    state.setApiKey(key);
-    elements.apiKeyInput.value = state.apiKey; // sync settings modal
-    updateApiKeyBadge();
-    showToast('API key configured successfully!');
-    
-    // Update the bubble to show success and a retry button
-    const bubble = document.getElementById(`${id}-bubble`);
-    if (bubble) {
-      bubble.innerHTML = `
-        <div style="color: var(--teal); font-weight: 500; display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
-          <span>✓ API Key saved successfully!</span>
-        </div>
-        <p>Your API key has been saved. Click the button below to retry your message.</p>
-        <button class="btn btn-primary" id="${id}-retry-btn" style="margin-top: 10px; padding: 6px 12px; font-size: 12px;">Retry Message</button>
-      `;
-      
-      const retryBtn = bubble.querySelector(`#${id}-retry-btn`);
-      if (retryBtn) {
-        retryBtn.addEventListener('click', () => {
-          // Remove this message block from the UI
-          div.remove();
-          
-          // Pull the last user message from history to retry
-          const lastUserMsg = state.conversationHistory[state.conversationHistory.length - 1];
-          if (lastUserMsg && lastUserMsg.role === 'user') {
-            elements.chatInput.value = lastUserMsg.content;
-            // Pop it so sendMessage can push it again
-            state.conversationHistory.pop();
-            state.messageCount--;
-            sendMessage();
-          }
-        });
-      }
-    }
-  };
-
-  saveBtn.addEventListener('click', handleSave);
-  keyInput.addEventListener('keydown', e => {
-    if (e.key === 'Enter') {
-      handleSave();
-    }
-  });
 }
 
+// Sending Logic
 async function sendMessage() {
   const input = elements.chatInput;
   const text = input.value.trim();
   if (!text || state.isStreaming) return;
 
-  // Clear input
   input.value = '';
   input.style.height = 'auto';
   elements.charCount.textContent = '0 chars';
   state.isStreaming = true;
   updateSendBtn();
 
-  // Add User Message
   addMessage('user', text);
   state.addMessage('user', text);
 
-  // Show Typing
   showTyping();
-
   const startTime = Date.now();
 
+  // Create assistant message container
+  hideTyping();
+  const msgId = addMessage('ai', '');
+  const bubbleId = msgId + '-bubble';
+  lastAiMsgId = bubbleId;
+  const bubble = document.getElementById(bubbleId);
+  if (bubble) bubble.innerHTML = '';
+
   try {
-    let fullText = '';
-    let streamStarted = false;
-    let msgId = null;
-
-    // Call API and iterate on chunks
-    for await (const chunk of sendChatMessageStream()) {
-      if (!streamStarted) {
-        hideTyping();
-        msgId = addMessage('ai', '', true);
-        lastAiMsgId = msgId + '-bubble';
-        streamStarted = true;
+    const finalAnswer = await executeAgentChat(text, stepEvent => {
+      if (stepEvent.type === 'final_answer') {
+        const answerDiv = document.createElement('div');
+        answerDiv.className = 'agent-final-answer';
+        answerDiv.style.marginTop = '12px';
+        answerDiv.innerHTML = renderMarkdown(stepEvent.content);
+        bubble.appendChild(answerDiv);
+      } else {
+        renderAgentStepCard(bubbleId, stepEvent);
       }
+    });
 
-      if (chunk.type === 'content_block_delta' && chunk.delta?.text) {
-        fullText += chunk.delta.text;
-        updateStreamBubble(msgId, fullText);
-      }
-      if (chunk.type === 'message_delta' && chunk.usage) {
-        state.addTokens(chunk.usage.output_tokens || 0);
-      }
-    }
-
-    if (streamStarted && msgId) {
-      finalizeStreamBubble(msgId);
-    } else {
-      // Stream ended without content block
-      hideTyping();
-    }
-
-    state.addMessage('assistant', fullText);
-    
+    state.addMessage('assistant', finalAnswer);
     const elapsed = Date.now() - startTime;
     state.addLatency(elapsed);
-    state.addTokens(Math.ceil(fullText.length / 4)); // Approximation for tokens
-    
-    elements.personaBarStatus.textContent = `Powered by Claude · Responded in ${(elapsed / 1000).toFixed(1)}s`;
+    state.addTokens(Math.ceil(finalAnswer.length / 4));
+
+    elements.personaBarStatus.textContent = `Completed in ${(elapsed / 1000).toFixed(1)}s`;
 
   } catch (err) {
-    hideTyping();
-    if (err.message.includes('API key is missing')) {
-      addApiKeySetupMessage();
-    } else {
-      addMessage('ai', `**Connection error.** ${err.message}\n\nPlease click on the **API Key** badge in the header to configure your credentials properly.`, false);
+    if (bubble) {
+      bubble.innerHTML = `<div style="color: #ef4444;">⚠️ Execution Error: ${escapeHtml(err.message)}</div>`;
     }
-    console.error(err);
   }
 
   state.isStreaming = false;
@@ -455,65 +379,20 @@ async function sendMessage() {
   updateCtxBar();
 }
 
-function regenMsg() {
-  const historyLen = state.conversationHistory.length;
-  if (historyLen === 0) return;
-
-  const lastMsg = state.conversationHistory[historyLen - 1];
-  const lastFailed = lastMsg.role === 'user';
-
-  if (lastFailed) {
-    // Retrying a failed attempt where there is no AI message in history
-    const allAiMsgs = elements.messages.querySelectorAll('.message.ai');
-    if (allAiMsgs.length) {
-      allAiMsgs[allAiMsgs.length - 1].remove();
-    }
-    
-    elements.chatInput.value = lastMsg.content;
-    state.conversationHistory.pop();
-    state.messageCount--;
-    
-    sendMessage();
-  } else if (historyLen >= 2) {
-    // Regenerating a successful turn
-    state.conversationHistory.pop(); // Remove assistant reply
-    const lastUserMessage = state.conversationHistory[state.conversationHistory.length - 1];
-    
-    const allAiMsgs = elements.messages.querySelectorAll('.message.ai');
-    if (allAiMsgs.length) {
-      allAiMsgs[allAiMsgs.length - 1].remove();
-    }
-    
-    // Decrement by 2 (for both the popped AI message and User message)
-    // because sendMessage will re-add and increment them
-    state.messageCount -= 2;
-    elements.chatInput.value = lastUserMessage.content;
-    state.conversationHistory.pop(); // Remove user message from history
-    
-    sendMessage();
-  }
-}
-
-// Helpers
 function copyMsg(bubbleId) {
   const el = document.getElementById(bubbleId);
   if (el) {
     navigator.clipboard.writeText(el.innerText)
-      .then(() => {
-        showToast('Copied to clipboard');
-      })
+      .then(() => showToast('Copied to clipboard'))
       .catch(() => {});
   }
 }
 
 export function copyLast() {
-  if (lastAiMsgId) {
-    copyMsg(lastAiMsgId);
-  }
+  if (lastAiMsgId) copyMsg(lastAiMsgId);
 }
 
 function showToast(text) {
-  // Mini non-intrusive toast notification
   const toast = document.createElement('div');
   toast.textContent = text;
   toast.style.position = 'fixed';
@@ -540,10 +419,11 @@ function showToast(text) {
 }
 
 function escapeHtml(s) {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function renderMarkdown(text) {
+  if (!text) return '';
   return text
     .replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) =>
       `<pre><code>${escapeHtml(code.trim())}</code></pre>`)
@@ -561,26 +441,18 @@ function renderMarkdown(text) {
 
 // Setup Global Listeners
 function setupEventListeners() {
-  // Persona changes (delegated event)
   elements.personaList.addEventListener('click', e => {
     const card = e.target.closest('.persona-card');
-    if (card) {
-      setPersona(card.dataset.id);
-    }
+    if (card) setPersona(card.dataset.id);
   });
 
-  // Quick prompt triggers (delegated event)
   elements.messages.addEventListener('click', e => {
     const qPrompt = e.target.closest('.quick-prompt');
-    if (qPrompt) {
-      usePrompt(qPrompt.dataset.prompt);
-    }
+    if (qPrompt) usePrompt(qPrompt.dataset.prompt);
   });
 
-  // Mode changes
   document.querySelectorAll('.mode-btn').forEach(btn => {
     btn.addEventListener('click', e => {
-      // Find mode from action text or map
       const text = e.target.textContent.toLowerCase();
       if (text.includes('standard')) setMode('standard', e.target);
       else if (text.includes('concise')) setMode('concise', e.target);
@@ -588,67 +460,39 @@ function setupEventListeners() {
     });
   });
 
-  // Copy buttons and regen buttons in message bubbles (delegated event)
-  elements.messages.addEventListener('click', e => {
-    const copyId = e.target.getAttribute('data-copy-id');
-    if (copyId) {
-      copyMsg(copyId);
-    }
-    if (e.target.id === 'regen-btn') {
-      regenMsg();
-    }
-  });
-
-  // Modal event listeners
   const openModal = () => {
-    elements.apiKeyInput.value = state.apiKey;
-    elements.modelSelect.value = state.model;
+    if (elements.providerSelect) elements.providerSelect.value = state.provider;
+    if (elements.ollamaHostInput) elements.ollamaHostInput.value = state.ollamaHost;
+    if (elements.ollamaModelInput) elements.ollamaModelInput.value = state.ollamaModel;
+    if (elements.backendUrlInput) elements.backendUrlInput.value = config.getBackendUrl();
+    if (elements.apiKeyInput) elements.apiKeyInput.value = state.apiKey;
     elements.settingsModal.classList.add('active');
   };
 
-  const closeModal = () => {
-    elements.settingsModal.classList.remove('active');
-  };
+  const closeModal = () => elements.settingsModal.classList.remove('active');
 
   if (elements.openSettingsBtn) elements.openSettingsBtn.addEventListener('click', openModal);
-  if (elements.apiKeyWarning) elements.apiKeyWarning.addEventListener('click', openModal);
   if (elements.closeSettingsBtn) elements.closeSettingsBtn.addEventListener('click', closeModal);
   if (elements.cancelSettingsBtn) elements.cancelSettingsBtn.addEventListener('click', closeModal);
 
   if (elements.saveSettingsBtn) {
     elements.saveSettingsBtn.addEventListener('click', () => {
-      state.setApiKey(elements.apiKeyInput.value);
-      state.setModel(elements.modelSelect.value);
-      updateApiKeyBadge();
+      if (elements.providerSelect) state.setProvider(elements.providerSelect.value);
+      if (elements.ollamaHostInput && elements.ollamaModelInput) {
+        state.setOllamaSettings(elements.ollamaHostInput.value, elements.ollamaModelInput.value);
+      }
+      if (elements.backendUrlInput) {
+        config.setBackendUrl(elements.backendUrlInput.value);
+      }
+      if (elements.apiKeyInput) state.setApiKey(elements.apiKeyInput.value);
+      updateProviderBadge();
       closeModal();
       showToast('Settings saved successfully');
-      
-      // Refresh welcome screen if visible
-      if (document.getElementById('welcome-screen')) {
-        renderWelcomeScreen();
-      }
     });
   }
 
-  // Toggle API key visibility
-  if (elements.togglePasswordBtn) {
-    elements.togglePasswordBtn.addEventListener('click', () => {
-      const input = elements.apiKeyInput;
-      if (input.type === 'password') {
-        input.type = 'text';
-        elements.togglePasswordBtn.textContent = 'Hide';
-      } else {
-        input.type = 'password';
-        elements.togglePasswordBtn.textContent = 'Show';
-      }
-    });
-  }
-
-  // Close modal clicking backdrop
   elements.settingsModal.addEventListener('click', e => {
-    if (e.target === elements.settingsModal) {
-      closeModal();
-    }
+    if (e.target === elements.settingsModal) closeModal();
   });
 }
 export { sendMessage };
