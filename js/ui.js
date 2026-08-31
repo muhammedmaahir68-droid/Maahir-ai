@@ -280,6 +280,9 @@ function hideWelcome() {
 
 function addMessage(role, content) {
   hideWelcome();
+  const msgsEl = document.getElementById('messages');
+  if (!msgsEl) return 'msg-' + Date.now();
+
   const isUser = role === 'user';
   const id = 'msg-' + Date.now();
   const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -303,13 +306,16 @@ function addMessage(role, content) {
       </div>` : ''}
     </div>`;
 
-  elements.messages.appendChild(div);
-  elements.messages.scrollTop = elements.messages.scrollHeight;
+  msgsEl.appendChild(div);
+  msgsEl.scrollTop = msgsEl.scrollHeight;
   return id;
 }
 
 function showTyping() {
   hideWelcome();
+  const msgsEl = document.getElementById('messages');
+  if (!msgsEl) return;
+
   const div = document.createElement('div');
   div.className = 'message ai';
   div.id = 'typing-indicator';
@@ -320,8 +326,8 @@ function showTyping() {
         <div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div>
       </div>
     </div>`;
-  elements.messages.appendChild(div);
-  elements.messages.scrollTop = elements.messages.scrollHeight;
+  msgsEl.appendChild(div);
+  msgsEl.scrollTop = msgsEl.scrollHeight;
 }
 
 function hideTyping() {

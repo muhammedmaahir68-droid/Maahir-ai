@@ -32,11 +32,14 @@ async function callOllama(messages, systemPrompt) {
   ];
 
   try {
-    // Try proxy via backend server first (handles CORS)
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3000);
+
     let resp;
     try {
       resp = await fetch(`${backendUrl}/api/ollama/proxy`, {
         method: 'POST',
+        signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
           'x-ollama-host': ollamaUrl
@@ -48,26 +51,30 @@ async function callOllama(messages, systemPrompt) {
         })
       });
     } catch (e) {
-      // Direct call fallback
+      const directController = new AbortController();
+      const directTimeoutId = setTimeout(() => directController.abort(), 2000);
       resp = await fetch(`${ollamaUrl}/api/chat`, {
         method: 'POST',
+        signal: directController.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: model,
           messages: formattedMessages,
           stream: false
         })
-      });
+      }).finally(() => clearTimeout(directTimeoutId));
+    } finally {
+      clearTimeout(timeoutId);
     }
 
     if (!resp.ok) {
-      throw new Error(`Ollama error ${resp.status}: Ensure Ollama is running at ${ollamaUrl}`);
+      throw new Error(`Ollama error ${resp.status}`);
     }
 
     const data = await resp.json();
     return data.message?.content || data.response || '';
   } catch (err) {
-    console.warn('Ollama connection failed, attempting local agent engine fallback:', err.message);
+    console.warn('Ollama connection unreachable, falling back to local agent engine:', err.message);
     return callLocalServer(messages, systemPrompt);
   }
 }
