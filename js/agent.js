@@ -38,7 +38,7 @@ export async function runAgentLoop({ userPrompt, onStep }) {
 
     // If no action or final answer reached, complete loop
     if (isFinalAnswer || !toolName) {
-      finalAnswer = llmResponse.replace(/^Thought:[\s\S]*?(?=\n\n|$)/i, '').trim() || llmResponse;
+      finalAnswer = llmResponse.replace(/^Thought:[\s\S]*?\n\n/i, '').replace(/^Action:[\s\S]*$/im, '').trim() || llmResponse;
       if (onStep) {
         onStep({
           type: 'final_answer',
