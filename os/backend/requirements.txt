@@ -1,0 +1,49 @@
+# Core API
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+pydantic==2.8.2
+pydantic-settings==2.4.0
+python-dotenv==1.0.1
+websockets==13.0
+
+# HTTP + Async
+httpx==0.27.2
+aiohttp==3.10.5
+aiofiles==24.1.0
+
+# LLM Clients
+google-generativeai==0.8.1
+openai==1.47.0
+anthropic==0.34.2
+
+# Memory
+redis==5.1.0
+asyncpg==0.29.0
+psycopg2-binary==2.9.9
+
+# RAG + Embeddings
+pgvector==0.3.5
+qdrant-client==1.11.0
+sentence-transformers==3.1.1
+langchain==0.3.1
+langchain-community==0.3.1
+langchain-google-genai==2.0.1
+pypdf==4.3.1
+beautifulsoup4==4.12.3
+playwright==1.47.0
+
+# Tools + Execution
+docker==7.1.0
+gitpython==3.1.43
+duckduckgo-search==6.3.0
+serpapi==0.1.5
+
+# Security
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+
+# Utilities
+structlog==24.4.0
+tenacity==9.0.0
+rich==13.8.1
+typer==0.12.5

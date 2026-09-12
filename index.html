@@ -153,10 +153,21 @@
         <div class="form-group">
           <label for="provider-select">AI Inference Engine</label>
           <select id="provider-select" class="form-input">
+            <option value="gemini" selected>Google Gemini 3.8 / Flash (Ultra AI Engine)</option>
             <option value="local_server">Local Autonomous Agent Engine (Zero API Key)</option>
             <option value="ollama">Local Ollama (Zero API Key)</option>
             <option value="claude">Anthropic Claude API (Optional Key Required)</option>
           </select>
+        </div>
+
+        <!-- Gemini API Key Config -->
+        <div class="form-group" id="gemini-key-group">
+          <label for="gemini-key-input">Gemini API Key (Pre-configured)</label>
+          <div class="input-password-wrapper">
+            <input type="password" id="gemini-key-input" class="form-input password-input" placeholder="Pre-configured Ultra Pro Max Key">
+            <button type="button" id="toggle-gemini-key-btn" class="toggle-password-btn">Show</button>
+          </div>
+          <p class="form-note">Powered by Google Gemini 3.8 Flash with autonomous tool &amp; reasoning capabilities.</p>
         </div>
 
         <!-- Ollama Host Config -->

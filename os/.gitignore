@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+venv/
+.venv/
+env/
+.env
+
+# Node / Next.js
+node_modules/
+.next/
+.nuxt/
+dist/
+.cache/
+
+# Environment files (never commit these)
+backend/.env
+frontend/.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Docker
+*.log
+
+# Workspace (agent sandbox - local only)
+backend/workspace/

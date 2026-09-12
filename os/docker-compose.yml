@@ -1,0 +1,99 @@
+version: "3.9"
+
+services:
+  # ── PostgreSQL with pgvector ─────────────────────────────
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: maahir_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: maahir_ai
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis (short-term memory) ────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: maahir_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Qdrant (optional vector DB - alternative to pgvector) 
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: maahir_qdrant
+    restart: unless-stopped
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    profiles:
+      - qdrant  # Only starts with: docker compose --profile qdrant up
+
+  # ── Python FastAPI Backend ───────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: ../docker/Dockerfile.backend
+    container_name: maahir_backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/maahir_ai
+      REDIS_URL: redis://redis:6379
+      SANDBOX_ENABLED: "false"  # Disable Docker-in-Docker; use subprocess mode
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./backend:/app
+      - workspace_data:/app/workspace
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Next.js Frontend ─────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../docker/Dockerfile.frontend
+    container_name: maahir_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_WS_URL: ws://localhost:8000/ws
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_data:
+  workspace_data:

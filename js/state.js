@@ -15,8 +15,10 @@ export const state = {
   currentMode: 'standard',
   isStreaming: false,
   
-  // AI Inference Provider Configuration (Defaults to Local Zero-API-Key Server Engine)
-  provider: localStorage.getItem('maahir_provider') || 'local_server',
+  // AI Inference Provider Configuration (Defaults to Gemini 3.8 Ultra Engine)
+  provider: localStorage.getItem('maahir_provider') || 'gemini',
+  geminiApiKey: localStorage.getItem('maahir_gemini_api_key') || '',
+  geminiModel: localStorage.getItem('maahir_gemini_model') || 'gemini-flash-latest',
   ollamaHost: localStorage.getItem('maahir_ollama_host') || 'http://127.0.0.1:11434',
   ollamaModel: localStorage.getItem('maahir_ollama_model') || 'llama3',
   apiKey: localStorage.getItem('maahir_api_key') || '',
@@ -47,6 +49,17 @@ export const state = {
   setProvider(provider) {
     this.provider = provider;
     localStorage.setItem('maahir_provider', provider);
+  },
+
+  setGeminiSettings(key, model) {
+    if (key) {
+      this.geminiApiKey = key.trim();
+      localStorage.setItem('maahir_gemini_api_key', this.geminiApiKey);
+    }
+    if (model) {
+      this.geminiModel = model.trim();
+      localStorage.setItem('maahir_gemini_model', this.geminiModel);
+    }
   },
 
   setOllamaSettings(host, model) {

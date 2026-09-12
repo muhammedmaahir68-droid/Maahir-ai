@@ -29,6 +29,7 @@ const elements = {
   saveSettingsBtn: document.getElementById('save-settings-btn'),
   cancelSettingsBtn: document.getElementById('cancel-settings-btn'),
   providerSelect: document.getElementById('provider-select'),
+  geminiKeyInput: document.getElementById('gemini-key-input'),
   ollamaHostInput: document.getElementById('ollama-host-input'),
   ollamaModelInput: document.getElementById('ollama-model-input'),
   backendUrlInput: document.getElementById('backend-url-input'),
@@ -51,6 +52,7 @@ export function initUI() {
   
   // Load saved configurations into forms
   if (elements.providerSelect) elements.providerSelect.value = state.provider;
+  if (elements.geminiKeyInput) elements.geminiKeyInput.value = state.geminiApiKey;
   if (elements.ollamaHostInput) elements.ollamaHostInput.value = state.ollamaHost;
   if (elements.ollamaModelInput) elements.ollamaModelInput.value = state.ollamaModel;
   if (elements.apiKeyInput) elements.apiKeyInput.value = state.apiKey;
@@ -59,7 +61,11 @@ export function initUI() {
 function updateProviderBadge() {
   const badge = document.getElementById('provider-badge');
   if (!badge) return;
-  if (state.provider === 'ollama') {
+  if (state.provider === 'gemini') {
+    badge.textContent = `Gemini 3.8 Ultra`;
+    badge.style.background = 'rgba(139, 92, 246, 0.25)';
+    badge.style.color = '#c084fc';
+  } else if (state.provider === 'ollama') {
     badge.textContent = `Ollama (${state.ollamaModel})`;
     badge.style.background = 'rgba(59, 130, 246, 0.2)';
     badge.style.color = '#60a5fa';
@@ -518,6 +524,7 @@ function setupEventListeners() {
 
   const openModal = () => {
     if (elements.providerSelect) elements.providerSelect.value = state.provider;
+    if (elements.geminiKeyInput) elements.geminiKeyInput.value = state.geminiApiKey;
     if (elements.ollamaHostInput) elements.ollamaHostInput.value = state.ollamaHost;
     if (elements.ollamaModelInput) elements.ollamaModelInput.value = state.ollamaModel;
     if (elements.backendUrlInput) elements.backendUrlInput.value = config.getBackendUrl();
@@ -536,6 +543,7 @@ function setupEventListeners() {
   if (elements.saveSettingsBtn) {
     elements.saveSettingsBtn.addEventListener('click', () => {
       if (elements.providerSelect) state.setProvider(elements.providerSelect.value);
+      if (elements.geminiKeyInput) state.setGeminiSettings(elements.geminiKeyInput.value);
       if (elements.ollamaHostInput && elements.ollamaModelInput) {
         state.setOllamaSettings(elements.ollamaHostInput.value, elements.ollamaModelInput.value);
       }

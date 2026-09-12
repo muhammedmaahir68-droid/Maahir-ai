@@ -176,6 +176,51 @@ app.post('/api/ollama/proxy', async (req, res) => {
   }
 });
 
+// Google Gemini 3.8 / Flash Ultra AI Endpoint
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+
+app.post('/api/gemini/chat', async (req, res) => {
+  try {
+    const { messages, system, model } = req.body;
+    const apiKey = req.headers['x-gemini-key'] || GEMINI_API_KEY;
+    const targetModel = model || GEMINI_MODEL;
+
+    const contents = (messages || []).map(m => ({
+      role: m.role === 'user' ? 'user' : 'model',
+      parts: [{ text: m.content }]
+    }));
+
+    const bodyPayload = {
+      contents,
+      generationConfig: { temperature: 0.7 }
+    };
+    if (system && system.trim()) {
+      bodyPayload.system_instruction = { parts: [{ text: system.trim() }] };
+    }
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent`;
+    const resp = await makeRequest(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-goog-api-key': apiKey
+      },
+      body: JSON.stringify(bodyPayload)
+    });
+
+    if (resp.statusCode >= 400) {
+      return res.status(resp.statusCode).send(resp.body);
+    }
+
+    const data = JSON.parse(resp.body);
+    const answer = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    res.json({ response: answer, model: targetModel });
+  } catch (err) {
+    res.status(500).json({ error: 'Gemini request failed: ' + err.message });
+  }
+});
+
 // Database CRUD Endpoints
 app.get('/api/conversations', async (req, res) => {
   res.json(await getConversations());

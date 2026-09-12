@@ -5,17 +5,96 @@ import { config } from './config.js';
  * Unified LLM Client for Zero-API-Key Local & Network AI Execution
  */
 export async function sendLLMRequest(messages, systemPrompt) {
-  const provider = state.provider || 'ollama';
+  const provider = state.provider || 'gemini';
 
-  if (provider === 'ollama') {
+  if (provider === 'gemini') {
+    return callGeminiAPI(messages, systemPrompt);
+  } else if (provider === 'ollama') {
     return callOllama(messages, systemPrompt);
   } else if (provider === 'claude' && state.apiKey) {
     return callClaudeAPI(messages, systemPrompt);
   } else if (provider === 'local_server') {
     return callLocalServer(messages, systemPrompt);
   } else {
-    return callOllama(messages, systemPrompt);
+    return callGeminiAPI(messages, systemPrompt);
   }
+}
+
+/**
+ * Google Gemini 3.8 / Flash Ultra API Client
+ * Tries Render Backend proxy first, with direct Google API fallback
+ */
+async function callGeminiAPI(messages, systemPrompt) {
+  const backendUrl = config.getBackendUrl();
+  const apiKey = state.geminiApiKey || '';
+  const model = state.geminiModel || 'gemini-flash-latest';
+
+  const formattedMessages = messages.map(m => ({
+    role: m.role === 'user' ? 'user' : 'model',
+    content: m.content
+  }));
+
+  // 1. Try Render backend proxy first
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
+    const resp = await fetch(`${backendUrl}/api/gemini/chat`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-gemini-key': apiKey
+      },
+      body: JSON.stringify({
+        model: model,
+        system: systemPrompt,
+        messages: formattedMessages
+      })
+    });
+    clearTimeout(timeoutId);
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data.response) return data.response;
+    }
+  } catch (err) {
+    console.warn('Backend proxy unreachable, attempting direct Google Gemini API call:', err.message);
+  }
+
+  // 2. Direct Google Generative Language REST API
+  try {
+    const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    const contents = formattedMessages.map(m => ({
+      role: m.role,
+      parts: [{ text: m.content }]
+    }));
+    const payload = {
+      contents,
+      generationConfig: { temperature: 0.7 }
+    };
+    if (systemPrompt && systemPrompt.trim()) {
+      payload.system_instruction = { parts: [{ text: systemPrompt.trim() }] };
+    }
+
+    const directResp = await fetch(directUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-goog-api-key': apiKey
+      },
+      body: JSON.stringify(payload)
+    });
+
+    if (directResp.ok) {
+      const data = await directResp.json();
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) return text;
+    }
+  } catch (err) {
+    console.warn('Direct Gemini API call failed, falling back to local engine:', err.message);
+  }
+
+  // 3. Fallback to Local Engine if network completely blocked
+  return callLocalServer(messages, systemPrompt);
 }
 
 /**
